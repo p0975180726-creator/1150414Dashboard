@@ -1,0 +1,434 @@
+<!Q102733408 html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>即時報名數據儀表板 | AI工作坊</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 引入 FontAwesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 引入 Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fff1f2',
+                            100: '#ffe4e6',
+                            500: '#f43f5e',
+                            600: '#e11d48',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            /* 延續報名表的動感漸層背景 */
+            background: linear-gradient(135deg, #fcd34d 0%, #f472b6 50%, #8b5cf6 100%);
+            background-attachment: fixed;
+        }
+        /* 玻璃擬態卡片樣式 */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.1); }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.5); border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800 antialiased font-sans py-8 px-4 sm:py-12 sm:px-8">
+
+    <!-- 頂部標題列 -->
+    <header class="max-w-7xl mx-auto mb-10 flex flex-col sm:flex-row justify-between items-center gap-4 glass-card p-6 rounded-3xl">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-purple-500 flex items-center justify-center text-white shadow-lg shadow-pink-500/30">
+                <i class="fa-solid fa-chart-pie text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-purple-600">
+                    活動報名數據中心
+                </h1>
+                <p class="text-gray-500 text-sm font-medium">運用AI快速打造高效能表單工作坊</p>
+            </div>
+        </div>
+        <button onclick="fetchData()" class="px-6 py-2.5 bg-white border-2 border-gray-100 rounded-full text-gray-600 font-bold hover:bg-gray-50 hover:text-pink-500 transition-all shadow-sm flex items-center gap-2">
+            <i class="fa-solid fa-rotate-right" id="refreshIcon"></i> 更新數據
+        </button>
+    </header>
+
+    <!-- 載入中遮罩 -->
+    <div id="loading" class="max-w-7xl mx-auto text-center py-20 glass-card rounded-3xl mb-8">
+        <i class="fa-solid fa-circle-notch fa-spin text-5xl text-pink-500 mb-4"></i>
+        <p class="text-xl font-bold text-gray-600 mt-4">正在從 Google Sheets 載入數據...</p>
+    </div>
+
+    <!-- 數據儀表板主體 (預設隱藏，載入後顯示) -->
+    <main id="dashboardContent" class="max-w-7xl mx-auto hidden space-y-8">
+        
+        <!-- 連線錯誤時的 Demo 警告橫幅 -->
+        <div id="demoWarning" class="hidden bg-orange-50 border-l-8 border-orange-500 p-6 rounded-r-2xl shadow-md relative overflow-hidden">
+            <div class="absolute -right-4 -top-4 text-orange-500/10 text-8xl"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="flex relative z-10">
+                <div class="flex-shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-2xl text-orange-500"></i>
+                </div>
+                <div class="ml-4 w-full">
+                    <h3 class="text-xl font-bold text-orange-800 mb-2">連線遭阻擋 (Failed to fetch) — 目前顯示為「示範數據 (Demo)」</h3>
+                    <div class="text-orange-800 font-medium space-y-3">
+                        <p>網頁無法從您的 Google 取得真實資料。在您修正後端的權限前，我們為您載入了測試數據以便預覽。</p>
+                        
+                        <div class="bg-white/80 p-5 rounded-xl border-2 border-orange-200 shadow-sm">
+                            <h4 class="font-black text-red-600 text-lg mb-2"><i class="fa-solid fa-wrench"></i> 終極除錯指南 (請務必回 Google Apps Script 執行)：</h4>
+                            <p class="mb-3 text-sm">這 100% 是因為您的 Google Apps Script 部署設定有誤，請一步步檢查：</p>
+                            <ol class="list-decimal list-inside space-y-2 font-bold text-gray-800">
+                                <li>點擊 Apps Script 右上角 <span class="bg-gray-200 px-2 py-1 rounded">部署</span> > <span class="bg-gray-200 px-2 py-1 rounded">管理部署作業</span>。</li>
+                                <li>點擊旁邊的 <span class="text-blue-600"><i class="fa-solid fa-pen"></i> 鉛筆圖示 (編輯)</span>。</li>
+                                <li>⚠️ 檢查「誰可以存取」：絕對不可以選「擁有 Google 帳號的使用者」，<strong class="text-red-600 underline text-lg">必須選擇「所有人 (Anyone)」</strong>。</li>
+                                <li>⚠️ 檢查「版本」：下拉選單<strong class="text-red-600 underline text-lg">必須選擇「建立新版本 (New version)」</strong>。</li>
+                                <li>點擊「部署」。如果網址有變，請將新網址貼回程式碼中。</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 系統狀態通知 (新增) -->
+        <div id="systemStatusAlert" class="hidden px-6 py-4 rounded-2xl border flex items-center gap-4 shadow-sm transition-all duration-500">
+            <div class="text-3xl" id="systemStatusIcon"></div>
+            <div class="text-lg" id="systemStatusText"></div>
+        </div>
+
+        <!-- 頂部 KPI 卡片 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- 總報名人數與剩餘名額 (修改) -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-6 -top-6 text-pink-500/10 text-9xl"><i class="fa-solid fa-users"></i></div>
+                <h3 class="text-gray-500 font-bold mb-1 relative z-10">報名進度 (限量 50 人)</h3>
+                <div class="flex items-end justify-between relative z-10 mt-2">
+                    <div>
+                        <div class="text-sm text-gray-500 font-medium">已報名</div>
+                        <div class="flex items-baseline gap-1"><span class="text-4xl sm:text-5xl font-black text-gray-800" id="kpiTotal">0</span> <span class="text-sm text-gray-500">人</span></div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-pink-500 font-bold">剩餘名額</div>
+                        <div class="flex items-baseline justify-end gap-1"><span class="text-4xl sm:text-5xl font-black text-pink-600" id="kpiRemaining">50</span> <span class="text-sm text-pink-400">人</span></div>
+                    </div>
+                </div>
+                <!-- 報名進度條 -->
+                <div class="w-full bg-gray-200 rounded-full h-2.5 mt-4 relative z-10 overflow-hidden">
+                    <div class="bg-gradient-to-r from-pink-500 to-purple-500 h-2.5 rounded-full transition-all duration-1000 ease-out" id="kpiProgressBar" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- 需要茶水點心 -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-6 -top-6 text-orange-500/10 text-9xl"><i class="fa-solid fa-mug-hot"></i></div>
+                <h3 class="text-gray-500 font-bold mb-1 relative z-10">需準備茶水點心</h3>
+                <div class="flex items-end gap-2 relative z-10">
+                    <span class="text-5xl font-black text-orange-500" id="kpiSnack">0</span>
+                    <span class="text-lg text-gray-500 mb-1">份</span>
+                </div>
+            </div>
+
+            <!-- 平均信心指數 -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-6 -top-6 text-purple-500/10 text-9xl"><i class="fa-solid fa-bolt"></i></div>
+                <h3 class="text-gray-500 font-bold mb-1 relative z-10">平均 AI 信心指數</h3>
+                <div class="flex items-end gap-2 relative z-10">
+                    <span class="text-5xl font-black text-purple-600" id="kpiConfidence">0.0</span>
+                    <span class="text-lg text-gray-500 mb-1">/ 5 分</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 圖表區塊 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- 職稱分佈 (圓餅圖) -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8">
+                <h3 class="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-user-doctor text-pink-500"></i> 參與者職稱分佈
+                </h3>
+                <div class="relative h-64 w-full flex justify-center">
+                    <canvas id="jobTitleChart"></canvas>
+                </div>
+            </div>
+
+            <!-- AI 使用頻率 (長條圖) -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8">
+                <h3 class="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column text-purple-500"></i> AI 工具使用頻率
+                </h3>
+                <div class="relative h-64 w-full">
+                    <canvas id="aiFreqChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 需求痛點分析 (橫向長條圖) -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8 lg:col-span-2">
+                <h3 class="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-bullseye text-indigo-500"></i> 學員需求痛點分析 (複選)
+                </h3>
+                <div class="relative h-80 w-full">
+                    <canvas id="painPointsChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // 設定您的 Apps Script 網址
+        const scriptURL = 'https://script.google.com/macros/s/AKfycbwu4ezAlnQyo0pP3lrUAM0VP5tX6zts9znS0a3xyyE-LypmuQ3A-Yd89xpQJBAK5Oba_g/exec';
+
+        // 儲存圖表實例以便更新時銷毀重建
+        let charts = {};
+
+        // 共用顏色設定
+        const chartColors = [
+            'rgba(244, 63, 94, 0.8)',   // Rose
+            'rgba(168, 85, 247, 0.8)',  // Purple
+            'rgba(59, 130, 246, 0.8)',  // Blue
+            'rgba(245, 158, 11, 0.8)',  // Amber
+            'rgba(16, 185, 129, 0.8)',  // Emerald
+            'rgba(99, 102, 241, 0.8)'   // Indigo
+        ];
+
+        // 示範數據 (Demo Data)：當發生 Failed to fetch 錯誤時，將使用此組資料確保畫面可正常渲染預覽
+        const demoData = [
+            {"時間戳記": "2026/03/20", "姓名": "王小明", "單位": "教學部", "職稱": "行政人員", "茶水點心": "是", "AI使用頻率": "中度使用者 (每週2-3次)", "信心指數": "4", "需求痛點": "文案撰寫, 會議記錄"},
+            {"時間戳記": "2026/03/20", "姓名": "李大華", "單位": "護理部", "職稱": "護理師", "茶水點心": "否", "AI使用頻率": "新手 (完全沒用過)", "信心指數": "2", "需求痛點": "會議記錄, 數據處理"},
+            {"時間戳記": "2026/03/20", "姓名": "張醫師", "單位": "內科", "職稱": "醫師", "茶水點心": "是", "AI使用頻率": "重度使用者 (每天)", "信心指數": "5", "需求痛點": "資訊檢索, 數據處理"},
+            {"時間戳記": "2026/03/21", "姓名": "陳雅婷", "單位": "人資室", "職稱": "行政人員", "茶水點心": "是", "AI使用頻率": "輕度使用者 (每月不到1次)", "信心指數": "3", "需求痛點": "文案撰寫, 簡報製作"},
+            {"時間戳記": "2026/03/21", "姓名": "林主任", "單位": "教學部", "職稱": "醫師", "茶水點心": "是", "AI使用頻率": "中度使用者 (每週2-3次)", "信心指數": "4", "需求痛點": "簡報製作, 會議記錄"},
+            {"時間戳記": "2026/03/21", "姓名": "吳醫檢", "單位": "檢驗科", "職稱": "醫事人員", "茶水點心": "否", "AI使用頻率": "輕度使用者 (每月不到1次)", "信心指數": "3", "需求痛點": "數據處理, 資訊檢索"},
+            {"時間戳記": "2026/03/22", "姓名": "劉專員", "單位": "企劃室", "職稱": "行政人員", "茶水點心": "是", "AI使用頻率": "重度使用者 (每天)", "信心指數": "5", "需求痛點": "文案撰寫, 簡報製作"}
+        ];
+
+        // 頁面載入時抓取資料
+        document.addEventListener('DOMContentLoaded', fetchData);
+
+        function fetchData() {
+            const loading = document.getElementById('loading');
+            const content = document.getElementById('dashboardContent');
+            const refreshIcon = document.getElementById('refreshIcon');
+            const demoWarning = document.getElementById('demoWarning');
+
+            refreshIcon.classList.add('fa-spin');
+            demoWarning.classList.add('hidden'); // 預設隱藏警告
+            
+            if(content.classList.contains('hidden')) {
+                loading.classList.remove('hidden');
+            }
+
+            // 加入時間戳記避免快取
+            const urlWithCacheBuster = scriptURL + (scriptURL.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
+
+            // 【終極修正】：加入明確的 method, mode, redirect 參數，讓瀏覽器正確處理 Google 的 302 轉址
+            fetch(urlWithCacheBuster, {
+                method: 'GET',
+                mode: 'cors',
+                redirect: 'follow'
+            })
+                .then(async res => {
+                    const textData = await res.text();
+                    
+                    // 攔截並判斷是否回傳了 Google 登入網頁或錯誤網頁 (權限問題)
+                    if (textData.includes('<!DOCTYPE html>') || textData.includes('<html')) {
+                        throw new Error('API_HTML_RESPONSE');
+                    }
+                    
+                    try {
+                        return JSON.parse(textData);
+                    } catch(e) {
+                        throw new Error('無法解析資料格式。');
+                    }
+                })
+                .then(response => {
+                    loading.classList.add('hidden');
+                    refreshIcon.classList.remove('fa-spin');
+
+                    if(response.result === 'success') {
+                        content.classList.remove('hidden');
+                        processData(response.data);
+                    } else {
+                        throw new Error(response.error || '未知的後端錯誤');
+                    }
+                })
+                .catch(err => {
+                    console.error("Fetch 錯誤:", err);
+                    loading.classList.add('hidden');
+                    refreshIcon.classList.remove('fa-spin');
+                    
+                    // 當發生跨域錯誤 (Failed to fetch) 時，觸發容錯機制：顯示 Demo 數據與強烈警告
+                    content.classList.remove('hidden');
+                    demoWarning.classList.remove('hidden');
+                    
+                    // 渲染示範數據
+                    processData(demoData);
+                });
+        }
+
+        function processData(data) {
+            const MAX_CAPACITY = 50; // 設定最大名額
+
+            if (!data || data.length === 0) {
+                document.getElementById('kpiTotal').innerText = '0';
+                document.getElementById('kpiRemaining').innerText = MAX_CAPACITY;
+                document.getElementById('kpiProgressBar').style.width = '0%';
+                return;
+            }
+
+            // --- 計算 KPI 與剩餘名額 ---
+            const totalRecords = data.length;
+            const remaining = Math.max(0, MAX_CAPACITY - totalRecords);
+            const progressPercent = Math.min(100, (totalRecords / MAX_CAPACITY) * 100);
+
+            document.getElementById('kpiTotal').innerText = totalRecords;
+            document.getElementById('kpiRemaining').innerText = remaining;
+            document.getElementById('kpiProgressBar').style.width = progressPercent + '%';
+
+            // --- 更新系統通知 ---
+            const statusAlert = document.getElementById('systemStatusAlert');
+            const statusIcon = document.getElementById('systemStatusIcon');
+            const statusText = document.getElementById('systemStatusText');
+            
+            // 重置樣式
+            statusAlert.classList.remove('hidden', 'bg-green-50', 'border-green-200', 'text-green-800', 'bg-yellow-50', 'border-yellow-200', 'text-yellow-800', 'bg-red-50', 'border-red-200', 'text-red-800');
+
+            if (remaining === 0) {
+                statusAlert.classList.add('bg-red-50', 'border-red-200', 'text-red-800');
+                statusIcon.innerHTML = '<i class="fa-solid fa-fire text-red-500"></i>';
+                statusText.innerHTML = '<strong>【系統通知】報名已額滿！</strong> 目前已達 50 人上限，表單應已停止接受新報名。';
+            } else if (remaining <= 5) {
+                statusAlert.classList.add('bg-yellow-50', 'border-yellow-200', 'text-yellow-800');
+                statusIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-yellow-500"></i>';
+                statusText.innerHTML = `<strong>【系統通知】名額即將額滿！</strong> 僅剩最後 <span class="font-black text-xl text-yellow-600">${remaining}</span> 個名額。`;
+            } else {
+                statusAlert.classList.add('bg-green-50', 'border-green-200', 'text-green-800');
+                statusIcon.innerHTML = '<i class="fa-solid fa-circle-check text-green-500"></i>';
+                statusText.innerHTML = `<strong>【系統狀態】報名開放中</strong> (尚有 ${remaining} 個名額)`;
+            }
+
+            // --- 其他數據計算 ---
+            const needSnackCount = data.filter(row => (row['茶水點心'] || '') === '是').length;
+            document.getElementById('kpiSnack').innerText = needSnackCount;
+
+            const totalConfidence = data.reduce((sum, row) => sum + (parseInt(row['信心指數']) || 0), 0);
+            const avgConfidence = totalRecords > 0 ? (totalConfidence / totalRecords).toFixed(1) : '0.0';
+            document.getElementById('kpiConfidence').innerText = isNaN(avgConfidence) ? '0.0' : avgConfidence;
+
+            // --- 準備圖表資料 ---
+            
+            // 1. 職稱分佈 (圓餅圖)
+            const jobTitles = countFrequencies(data, '職稱');
+            if(Object.keys(jobTitles).length > 0) {
+                renderChart('jobTitleChart', 'doughnut', {
+                    labels: Object.keys(jobTitles),
+                    datasets: [{
+                        data: Object.values(jobTitles),
+                        backgroundColor: chartColors,
+                        borderWidth: 0
+                    }]
+                }, { plugins: { legend: { position: 'right' } }, cutout: '60%' });
+            }
+
+            // 2. AI 使用頻率 (長條圖)
+            const aiFreqRaw = countFrequencies(data, 'AI使用頻率');
+            const aiFreqClean = {};
+            const freqOrder = ['重度使用者', '中度使用者', '輕度使用者', '新手', '未填寫'];
+            
+            Object.keys(aiFreqRaw).forEach(key => {
+                let shortKey = key.split(' ')[0] || '未填寫'; 
+                aiFreqClean[shortKey] = (aiFreqClean[shortKey] || 0) + aiFreqRaw[key];
+            });
+
+            const sortedFreqData = freqOrder.map(f => aiFreqClean[f] || 0);
+
+            renderChart('aiFreqChart', 'bar', {
+                labels: freqOrder,
+                datasets: [{
+                    label: '人數',
+                    data: sortedFreqData,
+                    backgroundColor: 'rgba(168, 85, 247, 0.7)',
+                    borderRadius: 8
+                }]
+            }, { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } });
+
+            // 3. 需求痛點 (多選字串處理 - 橫向長條圖)
+            let painPointsCount = {};
+            data.forEach(row => {
+                const painStr = row['需求痛點'];
+                if(painStr && typeof painStr === 'string') {
+                    const points = painStr.split(',').map(s => s.trim());
+                    points.forEach(p => {
+                        if(p) painPointsCount[p] = (painPointsCount[p] || 0) + 1;
+                    });
+                }
+            });
+
+            const sortedPainPoints = Object.entries(painPointsCount).sort((a, b) => b[1] - a[1]);
+            
+            if(sortedPainPoints.length > 0) {
+                renderChart('painPointsChart', 'bar', {
+                    labels: sortedPainPoints.map(item => item[0]),
+                    datasets: [{
+                        label: '被選擇次數',
+                        data: sortedPainPoints.map(item => item[1]),
+                        backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                        borderRadius: 6
+                    }]
+                }, { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } });
+            }
+        }
+
+        // 工具函式：計算某欄位的出現次數
+        function countFrequencies(dataArray, columnKey) {
+            return dataArray.reduce((acc, row) => {
+                let val = row[columnKey];
+                if (!val) val = '未填寫';
+                else if (val.startsWith('其他')) val = '其他'; 
+                
+                acc[val] = (acc[val] || 0) + 1;
+                return acc;
+            }, {});
+        }
+
+        // 工具函式：渲染/更新 Chart.js 圖表
+        function renderChart(canvasId, type, data, options) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            if (charts[canvasId]) {
+                charts[canvasId].destroy();
+            }
+
+            charts[canvasId] = new Chart(ctx, {
+                type: type,
+                data: data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    ...options
+                }
+            });
+        }
+    </script>
+</body>
+</html>
